@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>0DTE NDX Strategy Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body class="bg-slate-900 min-h-screen">
+  <div id="root"></div>
+  <script type="text/babel">
+    const { useState } = React;
+
+    const App = () => {
+      const [inputs, setInputs] = useState({
+        ndxPrice: '',
+        vixLevel: '',
+        accountSize: '100000',
+        riskLimit: '1'
+      });
+      const [analysis, setAnalysis] = useState(null);
+      const [loading, setLoading] = useState(false);
+      const [error, setError] = useState(null);
+      const [activeTab, setActiveTab] = useState('snapshot');
+      const [expandedTrade, setExpandedTrade] = useState(null);
+
+      const currentTime = new Date().toLocaleTimeString('en-US', { 
+        timeZone: 'America/Chicago', 
+        hour: '2-digit', 
+        minute: '2-digit',
+        hour12: false 
+      }) + ' CT';
+
+      const currentDate = new Date().toLocaleDateString('en-US', {
+        weekday: 'long',
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric'
+      });
+
+      const handleInputChange = (field, value) => {
+        setInputs(prev => ({ ...prev, [field]: value }));
+      };
+
+      const runAnalysis = async () => {
+        if (!inputs.ndxPrice || !inputs.vixLevel) {
+          setError('Please enter NDX price and VIX level');
+          return;
+        }
+
+        setLoading(true);
+        setError(null);
+
+        const prompt = `You are an NDX 0DTE strategist. Output ONLY valid JSON.
+
+NDX: ${inputs.ndxPrice} | VIX: ${inputs.vixLevel} | Account: $${parseInt(inputs.accountSize).toLocaleString()} | Risk: ${inputs.riskLimit}% | Time: ${currentTime}
+
+Rules: 10-point wide spreads, delta ≤0.30, POP ≥70%, buffer ≥10pts from S/R.
+
+{
+  "snapshot": {
+    "ndxSpot": "${inputs.ndxPrice}",
+    "dayChange": "",
+    "sessionHigh": "",
+    "sessionLow": "",
+    "priorClose": "",
+    "vix": "${inputs.vixLevel}",
+    "vixDirection": "",
+    "impliedMove": "",
+    "liquidityFlag": ""
+  },
+  "technical": {
+    "dailyBias": "",
+    "dailyThesis": "",
+    "intradayBias": "",
+    "intradayThesis": "",
+    "alignment": "",
+    "rsi": "",
+    "rsiRegime": "",
+    "macdHistogram": "",
+    "macdSignal": "",
+    "sma20": "",
+    "sma50": "",
+    "sma100": "",
+    "sma200": "",
+    "priceVsSMAs": "",
+    "candlestickPattern": "",
+    "pivotR2": "",
+    "pivotR1": "",
+    "pivot": "",
+    "pivotS1": "",
+    "pivotS2": "",
+    "bullInvalidation": "",
+    "bearInvalidation": ""
+  },
+  "levels": {
+    "supports": [
+      {"zone": "S1", "level": "", "confluence": ""},
+      {"zone": "S2", "level": "", "confluence": ""}
+    ],
+    "resistances": [
+      {"zone": "R1", "level": "", "confluence": ""},
+      {"zone": "R2", "level": "", "confluence": ""}
+    ],
+    "decisionLevel": "",
+    "decisionCriteria": ""
+  },
+  "trades": {
+    "trendBias": "",
+    "bullish": [
+      {
+        "id": 1,
+        "risk": "",
+        "structure": "Bull Put Credit Spread (10-wide)",
+        "strikes": "",
+        "width": "10",
+        "delta": "",
+        "pop": "",
+        "buffer": "",
+        "credit": "",
+        "creditAcceptable": "",
+        "maxProfit": "",
+        "maxLoss": "",
+        "breakeven": "",
+        "entryTrigger": "",
+        "premiumStop": "",
+        "technicalStop": "",
+        "timeStop": "",
+        "contracts": ""
+      }
+    ],
+    "bearish": [
+      {
+        "id": 1,
+        "risk": "",
+        "structure": "Bear Call Credit Spread (10-wide)",
+        "strikes": "",
+        "width": "10",
+        "delta": "",
+        "pop": "",
+        "buffer": "",
+        "credit": "",
+        "creditAcceptable": "",
+        "maxProfit": "",
+        "maxLoss": "",
+        "breakeven": "",
+        "entryTrigger": "",
+        "premiumStop": "",
+        "technicalStop": "",
+        "timeStop": "",
+        "contracts": ""
+      }
+    ]
+  },
+  "entryPlan": {
+    "morningWindow": "9:30-11:00 CT",
+    "morningCriteria": "",
+    "afternoonWindow": "12:30-14:00 CT",
+    "afternoonCriteria": "",
+    "noTradeZone": ""
+  },
+  "dontTradeIf": [
+    {"condition": "VIX Spike", "threshold": ">25"},
+    {"condition": "Trend Day", "threshold": "Beyond R2/S2"},
+    {"condition": "Late Session", "threshold": "After 14:30 CT"}
+  ],
+  "bottomLine": {
+    "bias": "",
+    "confidence": "",
+    "keyLevels": "",
+    "topSetup": "",
+    "primaryRisk": ""
+  }
+}
+
+Fill all empty strings. Strikes must be exactly 10 points apart.`;
+
+        try {
+          const response = await fetch('/api/analyze', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              model: 'claude-3-5-haiku-20241022',
+              max_tokens: 3000,
+              messages: [{ role: 'user', content: prompt }]
+            })
+          });
+
+          const data = await response.json();
+          
+          if (data.error) {
+            setError(`API Error: ${data.error.message || JSON.stringify(data.error)}`);
+            return;
+          }
+          
+          if (!data.content || !data.content[0] || !data.content[0].text) {
+            setError('Unexpected API response');
+            return;
+          }
+          
+          const content = data.content[0].text;
+          const jsonMatch = content.match(/\{[\s\S]*\}/);
+          if (jsonMatch) {
+            const parsed = JSON.parse(jsonMatch[0]);
+            setAnalysis(parsed);
+          } else {
+            setError('Failed to parse response');
+          }
+        } catch (err) {
+          setError(`Analysis failed: ${err.message}`);
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      const getRiskColor = (risk) => {
+        switch(risk?.toLowerCase()) {
+          case 'low': return 'bg-green-500/20 text-green-400 border-green-500/30';
+          case 'medium': return 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30';
+          case 'high': return 'bg-red-500/20 text-red-400 border-red-500/30';
+          default: return 'bg-gray-500/20 text-gray-400 border-gray-500/30';
+        }
+      };
+
+      const getBiasColor = (bias) => {
+        switch(bias?.toLowerCase()) {
+          case 'bullish': return 'text-green-400';
+          case 'bearish': return 'text-red-400';
+          default: return 'text-yellow-400';
+        }
+      };
+
+      const tabs = [
+        { id: 'snapshot', label: 'Snapshot' },
+        { id: 'technical', label: 'Technical' },
+        { id: 'levels', label: 'Levels' },
+        { id: 'trades', label: 'Trades' },
+        { id: 'plan', label: 'Entry Plan' },
+        { id: 'filters', label: 'Filters' }
+      ];
+
+      const TradeCard = ({ trade, direction }) => {
+        const isExpanded = expandedTrade === `${direction}-${trade.id}`;
+        
+        return (
+          <div className="bg-slate-800/50 border border-slate-700 rounded-lg overflow-hidden">
+            <div 
+              className="p-4 cursor-pointer hover:bg-slate-700/30"
+              onClick={() => setExpandedTrade(isExpanded ? null : `${direction}-${trade.id}`)}
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <span className={`px-2 py-1 rounded text-xs font-medium border ${getRiskColor(trade.risk)}`}>
+                    {trade.risk?.toUpperCase()}
+                  </span>
+                  <span className="font-semibold text-white">{trade.structure}</span>
+                </div>
+                <div className="flex items-center gap-4">
+                  <span className="text-green-400 font-mono">{trade.credit}</span>
+                  <svg className={`w-5 h-5 text-slate-400 transition-transform ${isExpanded ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                  </svg>
+                </div>
+              </div>
+              <div className="mt-2 flex gap-4 text-sm text-slate-400">
+                <span>Strikes: {trade.strikes}</span>
+                <span>Δ {trade.delta}</span>
+                <span>POP: {trade.pop}</span>
+              </div>
+            </div>
+            
+            {isExpanded && (
+              <div className="border-t border-slate-700 p-4 bg-slate-900/50">
+                <div className="grid grid-cols-2 gap-4 text-sm">
+                  <div><p className="text-slate-500">Width</p><p className="text-white">{trade.width} points</p></div>
+                  <div><p className="text-slate-500">Buffer</p><p className="text-white">{trade.buffer}</p></div>
+                  <div><p className="text-slate-500">Max Profit</p><p className="text-green-400">{trade.maxProfit}</p></div>
+                  <div><p className="text-slate-500">Max Loss</p><p className="text-red-400">{trade.maxLoss}</p></div>
+                  <div><p className="text-slate-500">Breakeven</p><p className="text-white">{trade.breakeven}</p></div>
+                  <div><p className="text-slate-500">Contracts</p><p className="text-white">{trade.contracts}</p></div>
+                </div>
+                <div className="mt-4 pt-4 border-t border-slate-700">
+                  <p className="text-slate-500 text-sm">Entry Trigger</p>
+                  <p className="text-white">{trade.entryTrigger}</p>
+                </div>
+                <div className="mt-3 grid grid-cols-3 gap-4 text-sm">
+                  <div><p className="text-slate-500">Premium Stop</p><p className="text-orange-400">{trade.premiumStop}</p></div>
+                  <div><p className="text-slate-500">Technical Stop</p><p className="text-orange-400">{trade.technicalStop}</p></div>
+                  <div><p className="text-slate-500">Time Stop</p><p className="text-orange-400">{trade.timeStop}</p></div>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      };
+
+      return (
+        <div className="max-w-6xl mx-auto p-4">
+          {/* Header */}
+          <div className="mb-6">
+            <h1 className="text-2xl font-bold text-white">0DTE NDX Strategy Dashboard</h1>
+            <p className="text-slate-400 text-sm mt-1">{currentDate} • {currentTime}</p>
+          </div>
+
+          {/* Input Panel */}
+          <div className="bg-slate-800 border border-slate-700 rounded-lg p-4 mb-6">
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+              <div>
+                <label className="block text-slate-400 text-xs uppercase tracking-wide mb-1">NDX Price *</label>
+                <input
+                  type="number"
+                  value={inputs.ndxPrice}
+                  onChange={(e) => handleInputChange('ndxPrice', e.target.value)}
+                  placeholder="21500"
+                  className="w-full bg-slate-900 border border-slate-600 rounded px-3 py-2 text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-400 text-xs uppercase tracking-wide mb-1">VIX Level *</label>
+                <input
+                  type="number"
+                  value={inputs.vixLevel}
+                  onChange={(e) => handleInputChange('vixLevel', e.target.value)}
+                  placeholder="15"
+                  step="0.1"
+                  className="w-full bg-slate-900 border border-slate-600 rounded px-3 py-2 text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-400 text-xs uppercase tracking-wide mb-1">Account Size</label>
+                <input
+                  type="number"
+                  value={inputs.accountSize}
+                  onChange={(e) => handleInputChange('accountSize', e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-600 rounded px-3 py-2 text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-400 text-xs uppercase tracking-wide mb-1">Risk %</label>
+                <input
+                  type="number"
+                  value={inputs.riskLimit}
+                  onChange={(e) => handleInputChange('riskLimit', e.target.value)}
+                  step="0.5"
+                  className="w-full bg-slate-900 border border-slate-600 rounded px-3 py-2 text-white"
+                />
+              </div>
+              <div className="flex items-end">
+                <button
+                  onClick={runAnalysis}
+                  disabled={loading}
+                  className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-slate-600 text-white font-medium py-2 px-4 rounded"
+                >
+                  {loading ? 'Analyzing...' : 'Run Analysis'}
+                </button>
+              </div>
+            </div>
+            
+            {error && (
+              <div className="mt-4 p-3 bg-red-500/20 border border-red-500/30 rounded text-red-400 text-sm">
+                {error}
+              </div>
+            )}
+          </div>
+
+          {/* Results */}
+          {analysis && (
+            <>
+              {/* Bottom Line */}
+              <div className="bg-gradient-to-r from-slate-800 to-slate-800/50 border border-slate-700 rounded-lg p-4 mb-6">
+                <div className="flex items-center gap-2 mb-3">
+                  <span className="text-slate-400 text-sm uppercase tracking-wide">Bottom Line</span>
+                  <span className={`px-2 py-0.5 rounded text-sm font-medium ${getBiasColor(analysis.bottomLine?.bias)}`}>
+                    {analysis.bottomLine?.bias?.toUpperCase()} • {analysis.bottomLine?.confidence} confidence
+                  </span>
+                </div>
+                <p className="text-white">{analysis.bottomLine?.topSetup}</p>
+                <p className="text-slate-400 text-sm mt-2">Key Levels: {analysis.bottomLine?.keyLevels}</p>
+                <p className="text-orange-400 text-sm">Risk: {analysis.bottomLine?.primaryRisk}</p>
+              </div>
+
+              {/* Tabs */}
+              <div className="flex gap-1 mb-4 overflow-x-auto">
+                {tabs.map(tab => (
+                  <button
+                    key={tab.id}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`px-4 py-2 rounded-t text-sm font-medium whitespace-nowrap ${
+                      activeTab === tab.id 
+                        ? 'bg-slate-800 text-white border-t border-l border-r border-slate-700' 
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Tab Content */}
+              <div className="bg-slate-800 border border-slate-700 rounded-lg p-4">
+                {/* Snapshot */}
+                {activeTab === 'snapshot' && (
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <div className="p-3 bg-slate-900 rounded">
+                      <p className="text-slate-500 text-xs uppercase">NDX Spot</p>
+                      <p className="text-2xl font-bold text-white">{analysis.snapshot?.ndxSpot}</p>
+                      <p className="text-sm text-slate-400">{analysis.snapshot?.dayChange}</p>
+                    </div>
+                    <div className="p-3 bg-slate-900 rounded">
+                      <p className="text-slate-500 text-xs uppercase">Session Range</p>
+                      <p className="text-white">{analysis.snapshot?.sessionLow} - {analysis.snapshot?.sessionHigh}</p>
+                      <p className="text-sm text-slate-400">Prior: {analysis.snapshot?.priorClose}</p>
+                    </div>
+                    <div className="p-3 bg-slate-900 rounded">
+                      <p className="text-slate-500 text-xs uppercase">VIX</p>
+                      <p className="text-2xl font-bold text-white">{analysis.snapshot?.vix}</p>
+                      <p className="text-sm text-slate-400">{analysis.snapshot?.vixDirection}</p>
+                    </div>
+                    <div className="p-3 bg-slate-900 rounded">
+                      <p className="text-slate-500 text-xs uppercase">Implied Move</p>
+                      <p className="text-2xl font-bold text-yellow-400">±{analysis.snapshot?.impliedMove}</p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Technical */}
+                {activeTab === 'technical' && (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="p-3 bg-slate-900 rounded">
+                        <p className="text-slate-500 text-xs uppercase">Daily Bias</p>
+                        <p className={`text-lg font-bold ${getBiasColor(analysis.technical?.dailyBias)}`}>
+                          {analysis.technical?.dailyBias?.toUpperCase()}
+                        </p>
+                        <p className="text-slate-400 text-sm">{analysis.technical?.dailyThesis}</p>
+                      </div>
+                      <div className="p-3 bg-slate-900 rounded">
+                        <p className="text-slate-500 text-xs uppercase">Intraday Bias</p>
+                        <p className={`text-lg font-bold ${getBiasColor(analysis.technical?.intradayBias)}`}>
+                          {analysis.technical?.intradayBias?.toUpperCase()}
+                        </p>
+                        <p className="text-slate-400 text-sm">{analysis.technical?.intradayThesis}</p>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-4 gap-4 text-sm">
+                      <div><p className="text-slate-500">RSI</p><p className="text-white">{analysis.technical?.rsi} ({analysis.technical?.rsiRegime})</p></div>
+                      <div><p className="text-slate-500">MACD</p><p className="text-white">{analysis.technical?.macdHistogram}</p></div>
+                      <div><p className="text-slate-500">Alignment</p><p className="text-white">{analysis.technical?.alignment}</p></div>
+                      <div><p className="text-slate-500">Pattern</p><p className="text-white">{analysis.technical?.candlestickPattern || 'None'}</p></div>
+                    </div>
+                    <div className="grid grid-cols-4 gap-4 text-sm">
+                      <div><p className="text-slate-500">SMA 20</p><p className="text-white">{analysis.technical?.sma20}</p></div>
+                      <div><p className="text-slate-500">SMA 50</p><p className="text-white">{analysis.technical?.sma50}</p></div>
+                      <div><p className="text-slate-500">SMA 100</p><p className="text-white">{analysis.technical?.sma100}</p></div>
+                      <div><p className="text-slate-500">SMA 200</p><p className="text-white">{analysis.technical?.sma200}</p></div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Levels */}
+                {activeTab === 'levels' && (
+                  <div className="grid grid-cols-2 gap-6">
+                    <div>
+                      <h3 className="text-red-400 font-medium mb-3">Resistance</h3>
+                      {analysis.levels?.resistances?.map((r, i) => (
+                        <div key={i} className="flex justify-between p-2 bg-red-500/10 rounded mb-2">
+                          <span className="text-red-400">{r.zone}</span>
+                          <span className="text-white font-mono">{r.level}</span>
+                          <span className="text-slate-400 text-sm">{r.confluence}</span>
+                        </div>
+                      ))}
+                    </div>
+                    <div>
+                      <h3 className="text-green-400 font-medium mb-3">Support</h3>
+                      {analysis.levels?.supports?.map((s, i) => (
+                        <div key={i} className="flex justify-between p-2 bg-green-500/10 rounded mb-2">
+                          <span className="text-green-400">{s.zone}</span>
+                          <span className="text-white font-mono">{s.level}</span>
+                          <span className="text-slate-400 text-sm">{s.confluence}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Trades */}
+                {activeTab === 'trades' && (
+                  <div className="space-y-6">
+                    <div>
+                      <h3 className="text-green-400 font-medium mb-3">Bullish Setup</h3>
+                      {analysis.trades?.bullish?.map((trade) => (
+                        <TradeCard key={trade.id} trade={trade} direction="bullish" />
+                      ))}
+                    </div>
+                    <div>
+                      <h3 className="text-red-400 font-medium mb-3">Bearish Setup</h3>
+                      {analysis.trades?.bearish?.map((trade) => (
+                        <TradeCard key={trade.id} trade={trade} direction="bearish" />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Entry Plan */}
+                {activeTab === 'plan' && (
+                  <div className="space-y-4">
+                    <div className="p-4 bg-slate-900 rounded">
+                      <p className="text-blue-400 font-medium">{analysis.entryPlan?.morningWindow}</p>
+                      <p className="text-white">{analysis.entryPlan?.morningCriteria}</p>
+                    </div>
+                    <div className="p-4 bg-slate-900 rounded">
+                      <p className="text-blue-400 font-medium">{analysis.entryPlan?.afternoonWindow}</p>
+                      <p className="text-white">{analysis.entryPlan?.afternoonCriteria}</p>
+                    </div>
+                    <div className="p-4 bg-red-500/10 border border-red-500/30 rounded">
+                      <p className="text-red-400 font-medium">No Trade Zone</p>
+                      <p className="text-white">{analysis.entryPlan?.noTradeZone}</p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Filters */}
+                {activeTab === 'filters' && (
+                  <div className="space-y-2">
+                    <p className="text-slate-400 text-sm mb-4">Don't trade if any of these conditions are met:</p>
+                    {analysis.dontTradeIf?.map((filter, i) => (
+                      <div key={i} className="flex justify-between p-3 bg-red-500/10 border border-red-500/20 rounded">
+                        <span className="text-red-400 font-medium">{filter.condition}</span>
+                        <span className="text-white">{filter.threshold}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      );
+    };
+
+    ReactDOM.render(<App />, document.getElementById('root'));
+  </script>
+</body>
+</html>
